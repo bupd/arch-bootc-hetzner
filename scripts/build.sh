@@ -146,7 +146,7 @@ sudo podman pull "$CHUNKAH_IMAGE"
 CHUNKAH_CONFIG_STR="$(sudo podman inspect "$FINAL_IMAGE_TAG" | jq -c '.')"
 SOURCE_CID="$(sudo podman create "$FINAL_IMAGE_TAG")"
 SOURCE_MOUNT="$(sudo podman mount "$SOURCE_CID")"
-sudo podman run --rm \
+sudo podman run --rm --log-driver=none \
     -v "${SOURCE_MOUNT}:/chunkah:ro" \
     "$CHUNKAH_IMAGE" \
     build --config-str "$CHUNKAH_CONFIG_STR" "${CHUNKAH_ARGS_ARR[@]}" \
