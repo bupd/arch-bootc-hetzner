@@ -64,6 +64,7 @@ BASE_IMAGE_TAG="localhost/arch-bootc-base:latest"
 FINAL_IMAGE_TAG="localhost/arch-bootc-hetzner:latest"
 CHUNKED_IMAGE_TAG="localhost/arch-bootc-hetzner-chunked:latest"
 CHUNKAH_ARCHIVE_PATH="$(mktemp "${REPO_DIR}/chunkah-XXXXXX.ociarchive")"
+DIGEST_FILE="$(mktemp "${REPO_DIR}/digest-XXXXXX")"
 SOURCE_CID=""
 
 cleanup() {
@@ -71,7 +72,7 @@ cleanup() {
         sudo podman unmount "$SOURCE_CID" >/dev/null 2>&1 || true
         sudo podman rm -f "$SOURCE_CID" >/dev/null 2>&1 || true
     fi
-    rm -f "$CHUNKAH_ARCHIVE_PATH"
+    rm -f "$CHUNKAH_ARCHIVE_PATH" "$DIGEST_FILE"
 }
 
 trap cleanup EXIT
@@ -118,6 +119,10 @@ if [ "${#PUSH_IMAGE_REFS[@]}" -gt 0 ]; then
     for image_ref in "${IMAGE_REFS[@]}"; do
         registry_auth check "$image_ref" "$ARG_USERNAME" "$ARG_PASSWORD"
     done
+    if ! command -v skopeo &> /dev/null; then
+        echo "ERROR: skopeo not found, it is needed to push"
+        exit 1
+    fi
 fi
 
 sudo -v
@@ -162,14 +167,20 @@ echo ""
 mapfile -t TAGS < <(image_tags)
 for image_ref in "${IMAGE_REFS[@]}"; do
     for tag in "${TAGS[@]}"; do
-        target_image_tag="${image_ref}:${tag}"
+        sudo podman tag "$CHUNKED_IMAGE_TAG" "${image_ref}:${tag}"
+    done
+    [ "${#PUSH_IMAGE_REFS[@]}" -gt 0 ] || continue
 
-        sudo podman tag "$CHUNKED_IMAGE_TAG" "$target_image_tag"
-        if [ "${#PUSH_IMAGE_REFS[@]}" -gt 0 ]; then
-            echo ""
-            echo "## Pushing to $target_image_tag"
-            retry sudo podman push "$target_image_tag"
-        fi
+    echo ""
+    echo "## Pushing to ${image_ref}:${TAGS[0]}"
+    retry sudo podman push --digestfile "$DIGEST_FILE" "${image_ref}:${TAGS[0]}"
+
+    # A second push can produce another manifest. Copy the first one, so that all tags
+    # have the same digest.
+    for tag in "${TAGS[@]:1}"; do
+        echo "## Tagging the same digest as ${image_ref}:${tag}"
+        retry sudo skopeo copy --preserve-digests \
+            "docker://${image_ref}@$(cat "$DIGEST_FILE")" "docker://${image_ref}:${tag}"
     done
 done
 

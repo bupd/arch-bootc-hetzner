@@ -65,7 +65,7 @@ This takes 20-40 minutes (compiles bootc from source with Rust).
 
 GHCR packages are created on first push to `ghcr.io/<owner>/<image>`. For local pushes, use a GitHub token with `write:packages`; for private pulls, it also needs `read:packages`.
 
-GitHub Actions publishes to `ghcr.io/${{ github.repository_owner }}/bootc` using the built-in `GITHUB_TOKEN`. It runs when a merge to main changes the image, or by hand with a tag of your choice. `latest` is always pushed together with a dated tag such as `20261227`. A second build on the same day replaces that day's tag.
+GitHub Actions publishes to `ghcr.io/${{ github.repository_owner }}/bootc` using the built-in `GITHUB_TOKEN`. It runs when a merge to main changes the image, or by hand with a tag of your choice. `latest` always gets a dated tag with the same digest, such as `20261227`. Pushing needs `skopeo`. A second build on the same day replaces that day's tag.
 
 Before anything is pushed, `check-image.sh` stops the build if root is not locked, if it finds credential files or private keys outside `/usr`, or if `bootc container lint` fails.
 

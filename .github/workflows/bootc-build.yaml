@@ -102,7 +102,7 @@ jobs:
           df -h /
 
       - name: Install publish dependencies
-        run: sudo apt-get update && sudo apt-get install -y podman jq curl
+        run: sudo apt-get update && sudo apt-get install -y podman skopeo jq curl
 
       # The disk job may run after midnight and must use the same date.
       - name: Set dated tag
