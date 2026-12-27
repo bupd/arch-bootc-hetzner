@@ -10,11 +10,14 @@ shopt -s nullglob
 #
 # Example:
 #   ./flash-disk.sh ghcr.io/bupd/bootc your-github-username your-ghcr-token /dev/sda
+#
+# DISK_TAG picks the disk image, default disk-latest. Use disk-YYYYMMDD for an older build.
 
 REGISTRY="${1:?Usage: $0 <registry> <username> <password> [disk]}"
 USERNAME="${2:?Usage: $0 <registry> <username> <password> [disk]}"
 PASSWORD="${3:?Usage: $0 <registry> <username> <password> [disk]}"
 DISK="${4:-/dev/sda}"
+DISK_TAG="${DISK_TAG:-disk-latest}"
 
 REGISTRY_HOST="$(echo "$REGISTRY" | cut -d/ -f1)"
 ORAS_VERSION="1.2.2"
@@ -47,8 +50,8 @@ echo "## Logging into registry"
 $ORAS login "$REGISTRY_HOST" -u "$USERNAME" -p "$PASSWORD"
 
 echo ""
-echo "## Pulling disk image from $REGISTRY:disk-latest"
-$ORAS pull "$REGISTRY:disk-latest"
+echo "## Pulling disk image from $REGISTRY:$DISK_TAG"
+$ORAS pull "$REGISTRY:$DISK_TAG"
 
 # Decompress
 echo ""

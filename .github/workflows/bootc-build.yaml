@@ -4,18 +4,39 @@ on:
   pull_request:
   push:
     branches: [main]
+    paths:
+      - Containerfile
+      - Containerfile.base
+      - files/**
+      - "!files/harbor/**"
+      - scripts/build.sh
+      - scripts/generate-disk.sh
+      - scripts/check-*.sh
+      - scripts/registry-auth.sh
+      - .github/workflows/bootc-build.yaml
   workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Tag to publish. latest also gets a dated tag.
+        default: latest
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bootc-${{ github.ref }}-${{ inputs.image_tag || 'latest' }}
+  cancel-in-progress: true
 
 env:
   GHCR_IMAGE: ghcr.io/${{ github.repository_owner }}/bootc
-  BASE_IMAGE_TAG: localhost/arch-bootc-base:latest
-  FINAL_IMAGE_TAG: localhost/arch-bootc-hetzner:latest
   CHUNKED_IMAGE_TAG: localhost/arch-bootc-hetzner-chunked:latest
   CHUNKAH_VERSION: v0.4.0
+  IMAGE_TAG: ${{ inputs.image_tag || 'latest' }}
 
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
@@ -28,95 +49,96 @@ jobs:
           bash -n scripts/*.sh files/setup-repos.sh
           shellcheck scripts/*.sh files/setup-repos.sh
 
+  # Same script as publish, without credentials: builds and checks, pushes nothing.
   build:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     needs: lint
     steps:
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
 
       - name: Install build dependencies
         run: sudo apt-get update && sudo apt-get install -y podman jq curl
 
-      - name: Compute podman build cache key
-        id: podman-cache-key
-        run: |
-          git ls-files -s \
-            Containerfile \
-            Containerfile.base \
-            scripts/build.sh \
-            files \
-            .github/workflows/bootc-build.yaml \
-            | sha256sum \
-            | cut -d ' ' -f1 \
-            | sed 's/^/key=/' >> "$GITHUB_OUTPUT"
-
-      - name: Restore podman build cache
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+      - name: Restore pacman package cache
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
-          path: /var/lib/containers/storage
-          key: podman-build-${{ steps.podman-cache-key.outputs.key }}
-          restore-keys: |
-            podman-build-
+          path: /var/tmp/buildah-cache-*
+          key: buildah-${{ github.run_id }}
+          restore-keys: buildah-
 
-      - name: Resolve dependency versions
+      - name: Build and check image
         env:
+          BOOTC_IMAGE_REFS: localhost/bootc
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          BOOTC_VERSION="$(curl -fsSL \
-            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            https://api.github.com/repos/bootc-dev/bootc/releases/latest | jq -r '.tag_name')"
-          if [ -z "$BOOTC_VERSION" ] || [ "$BOOTC_VERSION" = "null" ]; then
-            echo "Failed to resolve latest bootc release" >&2
-            exit 1
-          fi
-          echo "BOOTC_VERSION=$BOOTC_VERSION" >> "$GITHUB_ENV"
-
-      - name: Build base image
-        run: |
-          sudo podman build --pull=always --network=host \
-            --build-arg "BOOTC_VERSION=$BOOTC_VERSION" \
-            -f Containerfile.base \
-            -t "$BASE_IMAGE_TAG" \
-            .
-
-      - name: Build final image
-        run: |
-          sudo podman build --network=host \
-            --build-arg "BASE_IMAGE=$BASE_IMAGE_TAG" \
-            -f Containerfile \
-            -t "$FINAL_IMAGE_TAG" \
-            .
-
-      - name: Show built image
-        run: sudo podman image inspect "$FINAL_IMAGE_TAG" >/dev/null
+          ./scripts/build.sh
+          ./scripts/ci-summary.sh "$CHUNKED_IMAGE_TAG" "$SECONDS"
 
   publish:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     needs: lint
     permissions:
       contents: read
       packages: write
+    outputs:
+      date_tag: ${{ steps.date.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
 
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: Install publish dependencies
         run: sudo apt-get update && sudo apt-get install -y podman jq curl
 
-      - name: Publish image
+      # The disk job may run after midnight and must use the same date.
+      - name: Set dated tag
+        id: date
+        run: echo "tag=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore pacman package cache
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+        with:
+          path: /var/tmp/buildah-cache-*
+          key: buildah-${{ github.run_id }}
+          restore-keys: buildah-
+
+      - name: Build, check and publish image
         env:
           BOOTC_IMAGE_REFS: ${{ env.GHCR_IMAGE }}
+          IMAGE_DATE_TAG: ${{ steps.date.outputs.tag }}
           GHCR_USERNAME: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./scripts/build.sh
+        run: |
+          ./scripts/build.sh
+          ./scripts/ci-summary.sh "$CHUNKED_IMAGE_TAG" "$SECONDS"
+
+      - name: Make the package cache readable
+        run: sudo chown -R "$USER" /var/tmp/buildah-cache-*
+
+      - name: Save pacman package cache
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
+        with:
+          path: /var/tmp/buildah-cache-*
+          key: buildah-${{ github.run_id }}
 
   disk:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     needs: publish
     permissions:
       contents: read
@@ -125,12 +147,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
 
-      - name: Install dependencies
-        run: sudo apt-get update && sudo apt-get install -y podman jq curl zstd
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
 
-      - name: Generate and publish disk image
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y podman jq curl zstd fdisk mtools
+
+      - name: Generate, check and publish disk image
         env:
           BOOTC_IMAGE_REFS: ${{ env.GHCR_IMAGE }}
+          IMAGE_DATE_TAG: ${{ needs.publish.outputs.date_tag }}
           BOOTC_DISK_SIZE: 40G
           GHCR_USERNAME: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}

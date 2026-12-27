@@ -9,6 +9,8 @@ set -euo pipefail
 # Example:
 #   ./scripts/build.sh
 #   ./scripts/build.sh ghcr.io/bupd/bootc bupd "$(gh auth token)"
+#
+# IMAGE_TAG sets the tag, default latest. latest also gets a dated tag (YYYYMMDD).
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
@@ -154,15 +156,21 @@ sudo podman run --rm --log-driver=none \
 IMPORTED_IMAGE="$(sudo podman pull "oci-archive:${CHUNKAH_ARCHIVE_PATH}" | tail -n 1)"
 sudo podman tag "$IMPORTED_IMAGE" "$CHUNKED_IMAGE_TAG"
 
-for image_ref in "${IMAGE_REFS[@]}"; do
-    target_image_tag="${image_ref}:latest"
+echo ""
+"${SCRIPT_DIR}/check-image.sh" "$CHUNKED_IMAGE_TAG"
 
-    sudo podman tag "$CHUNKED_IMAGE_TAG" "$target_image_tag"
-    if [ "${#PUSH_IMAGE_REFS[@]}" -gt 0 ]; then
-        echo ""
-        echo "## Pushing to $target_image_tag"
-        sudo podman push "$target_image_tag"
-    fi
+mapfile -t TAGS < <(image_tags)
+for image_ref in "${IMAGE_REFS[@]}"; do
+    for tag in "${TAGS[@]}"; do
+        target_image_tag="${image_ref}:${tag}"
+
+        sudo podman tag "$CHUNKED_IMAGE_TAG" "$target_image_tag"
+        if [ "${#PUSH_IMAGE_REFS[@]}" -gt 0 ]; then
+            echo ""
+            echo "## Pushing to $target_image_tag"
+            retry sudo podman push "$target_image_tag"
+        fi
+    done
 done
 
 echo ""
@@ -172,5 +180,7 @@ else
     echo "## Done. No credentials, so nothing was pushed. Local tags:"
 fi
 for image_ref in "${IMAGE_REFS[@]}"; do
-    echo "##   ${image_ref}:latest"
+    for tag in "${TAGS[@]}"; do
+        echo "##   ${image_ref}:${tag}"
+    done
 done
