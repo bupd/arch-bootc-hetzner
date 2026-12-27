@@ -166,7 +166,9 @@ COPY files/setup-repos.sh /usr/bin/setup-repos
 RUN chmod +x /usr/bin/setup-repos
 
 # Bun (install to /usr/ so it survives bootc upgrades)
-RUN BUN_INSTALL=/usr curl -fsSL https://bun.sh/install | bash
+RUN curl -fsSL https://bun.sh/install | BUN_INSTALL=/usr bash && \
+    runuser -u bupd -- bun --version && \
+    runuser -u bupd -- bunx --version
 
 # Claude Code (native binary)
 RUN --mount=type=tmpfs,dst=/tmp \
