@@ -121,6 +121,10 @@ RUN chmod +x /usr/bin/ensure-homebrew
 # Enable services
 RUN systemctl enable sshd systemd-networkd systemd-resolved systemd-timesyncd tailscaled qemu-guest-agent serial-getty@ttyS0 bootc-sync-esp bootc-sync-esp-finalize unlock-root ensure-mosh-firewall ensure-homebrew tmux-main ufw k3s
 
+# Without /etc/vconsole.conf the first boot stops at a keymap prompt on the console,
+# before sshd starts
+RUN systemctl mask systemd-firstboot.service
+
 # Timezone and locale
 RUN ln -sf /usr/share/zoneinfo/UTC /etc/localtime && \
     echo "en_US.UTF-8 UTF-8" > /etc/locale.gen && \
