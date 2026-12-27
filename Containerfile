@@ -70,9 +70,12 @@ RUN KDIR=$(find /usr/lib/modules -maxdepth 1 -type d -name '[0-9]*' | sort -V | 
         dracut --force "$KDIR/initramfs.img"; \
     fi
 
+# One failed download would stop the whole build. Used as $CURL_RETRY below, not kept in the image.
+ARG CURL_RETRY="--retry 5 --retry-all-errors --retry-delay 5"
+
 # k3s binary (downloaded during build)
-RUN K3S_VERSION=$(curl -sfL https://update.k3s.io/v1-release/channels | jq -r '.data[] | select(.id=="stable") | .latest') && \
-    curl -sfL -o /usr/bin/k3s "https://github.com/k3s-io/k3s/releases/download/$(echo "$K3S_VERSION" | sed 's/+/%2B/g')/k3s" && \
+RUN K3S_VERSION=$(curl $CURL_RETRY -sSfL https://update.k3s.io/v1-release/channels | jq -r '.data[] | select(.id=="stable") | .latest') && \
+    curl $CURL_RETRY -sSfL -o /usr/bin/k3s "https://github.com/k3s-io/k3s/releases/download/$(echo "$K3S_VERSION" | sed 's/+/%2B/g')/k3s" && \
     chmod +x /usr/bin/k3s && \
     ln -sf /usr/bin/k3s /usr/bin/crictl && \
     ln -sf /usr/bin/k3s /usr/bin/ctr
@@ -166,16 +169,20 @@ RUN chmod +x /usr/bin/setup-repos
 RUN BUN_INSTALL=/usr curl -fsSL https://bun.sh/install | bash
 
 # Claude Code (native binary)
-RUN curl -fsSL https://claude.ai/install.sh | bash && \
+RUN --mount=type=tmpfs,dst=/tmp \
+    curl $CURL_RETRY -fsSL -o /tmp/install.sh https://claude.ai/install.sh && \
+    bash /tmp/install.sh && \
     cp ~/.local/bin/claude /usr/bin/claude
 
 # OpenAI Codex CLI
 RUN npm install -g --prefix /usr @openai/codex
 
 # Lima (direct download, no homebrew needed)
+# The version comes from the redirect of the release page: the GitHub API has a low limit without a token
 RUN --mount=type=tmpfs,dst=/tmp \
-    LIMA_VERSION=$(curl -sfL https://api.github.com/repos/lima-vm/lima/releases/latest | jq -r .tag_name) && \
-    curl -sfL -o /tmp/lima.tar.gz "https://github.com/lima-vm/lima/releases/download/${LIMA_VERSION}/lima-${LIMA_VERSION#v}-Linux-x86_64.tar.gz" && \
+    LIMA_URL=$(curl $CURL_RETRY -sSfLI -o /dev/null -w '%{url_effective}' https://github.com/lima-vm/lima/releases/latest) && \
+    LIMA_VERSION=${LIMA_URL##*/} && \
+    curl $CURL_RETRY -sSfL -o /tmp/lima.tar.gz "https://github.com/lima-vm/lima/releases/download/${LIMA_VERSION}/lima-${LIMA_VERSION#v}-Linux-x86_64.tar.gz" && \
     tar -xzf /tmp/lima.tar.gz --no-same-owner --no-overwrite-dir -C /usr/ && \
     [ "$(stat -c %u:%g /usr /usr/bin | sort -u)" = 0:0 ]
 
