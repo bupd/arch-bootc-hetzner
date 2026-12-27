@@ -25,6 +25,16 @@ if [ -z "$ROOT_PART" ] || [ -z "$EFI_PART" ]; then
 fi
 
 mount "$ROOT_PART" "$ROOT_MNT"
+
+# The composefs backend keeps kernel, initrd and loader entries only on the ESP.
+# The root filesystem has no copy to rebuild them from.
+if [ -d "$ROOT_MNT/state/deploy" ]; then
+    umount "$ROOT_MNT"
+    log "$DISK uses the composefs layout, nothing to repair the ESP from. Nothing was changed."
+    log "pick the previous entry in the boot menu, or reflash with flash-disk.sh"
+    exit 1
+fi
+
 mount "$EFI_PART" "$ESP_MNT"
 
 cleanup() {

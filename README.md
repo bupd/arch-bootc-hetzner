@@ -199,6 +199,8 @@ reboot
 
 This rebuilds the ESP from the installed root filesystem's active `/boot/loader*` state.
 
+This works only on hosts with the OSTree layout. With the composefs layout, which `generate-disk.sh` installs, the boot files exist only on the ESP and the script stops without changing anything. Pick the previous entry in the boot menu, or reflash.
+
 ### Arch is not officially supported by bootc
 
 bootc officially targets Fedora/CentOS. Arch support is community-maintained via [bootcrew/arch-bootc](https://github.com/bootcrew/arch-bootc). Key workarounds:
