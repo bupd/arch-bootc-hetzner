@@ -1,6 +1,6 @@
-tap "anomalyco/tap"
-tap "dagger/tap"
-tap "marcus/tap"
+tap "anomalyco/tap", trusted: true
+tap "dagger/tap", trusted: true
+tap "marcus/tap", trusted: true
 brew "crane"
 brew "go-task"
 brew "gum"
