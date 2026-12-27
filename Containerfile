@@ -107,7 +107,6 @@ RUN chmod +x /usr/bin/bootc-sync-esp
 # Systemd services
 COPY files/bootc-sync-esp.service /usr/lib/systemd/system/bootc-sync-esp.service
 COPY files/bootc-sync-esp-finalize.service /usr/lib/systemd/system/bootc-sync-esp-finalize.service
-COPY files/unlock-root.service /usr/lib/systemd/system/unlock-root.service
 COPY files/ensure-mosh-firewall.sh /usr/bin/ensure-mosh-firewall
 COPY files/ensure-mosh-firewall.service /usr/lib/systemd/system/ensure-mosh-firewall.service
 COPY files/tmux-main.service /usr/lib/systemd/system/tmux-main.service
@@ -119,7 +118,7 @@ RUN chmod +x /usr/bin/ensure-mosh-firewall
 RUN chmod +x /usr/bin/ensure-homebrew
 
 # Enable services
-RUN systemctl enable sshd systemd-networkd systemd-resolved systemd-timesyncd tailscaled qemu-guest-agent serial-getty@ttyS0 bootc-sync-esp bootc-sync-esp-finalize unlock-root ensure-mosh-firewall ensure-homebrew tmux-main ufw k3s
+RUN systemctl enable sshd systemd-networkd systemd-resolved systemd-timesyncd tailscaled qemu-guest-agent serial-getty@ttyS0 bootc-sync-esp bootc-sync-esp-finalize ensure-mosh-firewall ensure-homebrew tmux-main ufw k3s
 
 # Timezone and locale
 RUN ln -sf /usr/share/zoneinfo/UTC /etc/localtime && \
@@ -127,9 +126,8 @@ RUN ln -sf /usr/share/zoneinfo/UTC /etc/localtime && \
     locale-gen && \
     echo "LANG=en_US.UTF-8" > /etc/locale.conf
 
-# Root password for emergency mode debugging (SSH still key-only)
-# Use pre-hashed password (fixed salt) so ostree 3-way merge sees no diff across upgrades
-RUN echo 'root:$6$bootcfixedsalt$LwmtTY8517vfslOJEBz1DYm5j2cNOixrdSjmPAmBKuCbKiiMnYKWEg5HzhSDoCcINliaxFgnhDwu9eInNmZWL/' | chpasswd -e
+# No root password. Recovery goes through the Hetzner rescue system.
+RUN passwd -l root
 
 # Create user bupd with zsh
 RUN useradd -m -G wheel -s /bin/zsh bupd && \

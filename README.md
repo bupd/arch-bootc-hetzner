@@ -185,6 +185,8 @@ See:
 
 ## Recover a broken Hetzner host after a bad upgrade
 
+Root has no password, so emergency mode gives no shell. Recovery always goes through the Hetzner rescue system.
+
 If the machine drops into emergency mode with an error like `couldn't find specified OSTree root`, repair the ESP from Hetzner rescue mode instead of reflashing:
 
 ```sh
@@ -209,7 +211,7 @@ bootc officially targets Fedora/CentOS. Arch support is community-maintained via
 - Hetzner Cloud VPS uses UEFI (not legacy BIOS)
 - Default disk is `/dev/sda` (305 GiB QEMU HARDDISK)
 - Rescue mode is Debian-based with oras/zstd available via apt
-- VNC console (Hetzner Console button) is the escape hatch if SSH breaks
+- If SSH breaks, use the rescue system. Root is locked and no user has a password, so the VNC console shows boot messages but does not let you log in
 - `qemu-guest-agent` is included for Hetzner integration (graceful shutdown, IP reporting)
 
 ## Included Software
@@ -244,7 +246,7 @@ sshd, systemd-networkd, systemd-resolved, systemd-timesyncd, tailscaled, qemu-gu
 - The managed Brewfile tracks host Homebrew formulae, casks, Go tools, and npm packages
 
 ### Security
-- Root login disabled
+- Root account locked, no emergency shell
 - Password auth disabled (key-only SSH)
 - Wheel group with passwordless sudo
 - UFW firewall enabled
