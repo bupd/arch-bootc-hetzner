@@ -1,5 +1,6 @@
 [Unit]
 Description=Sync bootc bootloader to EFI System Partition at boot
+ConditionPathExists=/run/ostree-booted
 DefaultDependencies=no
 After=local-fs.target
 Before=sysinit.target
