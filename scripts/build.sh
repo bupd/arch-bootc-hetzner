@@ -105,13 +105,22 @@ read -r -a CHUNKAH_ARGS_ARR <<< "$CHUNKAH_ARGS"
 echo "## Using bootc ${BOOTC_VERSION}"
 echo "## Using chunkah ${CHUNKAH_VERSION}"
 
+# No credentials at all means a local-only build, as in generate-disk.sh.
+PUSH_IMAGE_REFS=()
 for image_ref in "${IMAGE_REFS[@]}"; do
-    registry_auth check "$image_ref" "$ARG_USERNAME" "$ARG_PASSWORD"
+    if registry_has_credentials "$image_ref" "$ARG_USERNAME" "$ARG_PASSWORD"; then
+        PUSH_IMAGE_REFS+=("$image_ref")
+    fi
 done
+if [ "${#PUSH_IMAGE_REFS[@]}" -gt 0 ]; then
+    for image_ref in "${IMAGE_REFS[@]}"; do
+        registry_auth check "$image_ref" "$ARG_USERNAME" "$ARG_PASSWORD"
+    done
+fi
 
 sudo -v
 
-for image_ref in "${IMAGE_REFS[@]}"; do
+for image_ref in "${PUSH_IMAGE_REFS[@]}"; do
     registry_auth podman-login "$image_ref" "$ARG_USERNAME" "$ARG_PASSWORD"
 done
 
@@ -148,14 +157,20 @@ sudo podman tag "$IMPORTED_IMAGE" "$CHUNKED_IMAGE_TAG"
 for image_ref in "${IMAGE_REFS[@]}"; do
     target_image_tag="${image_ref}:latest"
 
-    echo ""
-    echo "## Pushing to $target_image_tag"
     sudo podman tag "$CHUNKED_IMAGE_TAG" "$target_image_tag"
-    sudo podman push "$target_image_tag"
+    if [ "${#PUSH_IMAGE_REFS[@]}" -gt 0 ]; then
+        echo ""
+        echo "## Pushing to $target_image_tag"
+        sudo podman push "$target_image_tag"
+    fi
 done
 
 echo ""
-echo "## Done. Image pushed to:"
+if [ "${#PUSH_IMAGE_REFS[@]}" -gt 0 ]; then
+    echo "## Done. Image pushed to:"
+else
+    echo "## Done. No credentials, so nothing was pushed. Local tags:"
+fi
 for image_ref in "${IMAGE_REFS[@]}"; do
     echo "##   ${image_ref}:latest"
 done
