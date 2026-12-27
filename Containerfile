@@ -209,5 +209,11 @@ COPY files/zshrc /var/home/bupd/.zshrc
 COPY files/tmux-bootc.conf /var/home/bupd/.config/tmux/bootc.conf
 RUN chown bupd:bupd /var/home/bupd/.zshrc /var/home/bupd/sessionizer /var/home/bupd/.config/tmux/bootc.conf /var/home/bupd/.local/bin/tmux-osc52-copy
 
+# Build leftovers that do not belong in a published image: root's tool state and caches,
+# the Go module cache, and the dotfiles' git-crypt key and git objects
+RUN rm -rf /var/roothome/.claude* /var/roothome/.npm /var/roothome/.cache /var/roothome/.local \
+        /var/home/bupd/go /var/home/bupd/.cache /var/home/bupd/.git-crypt \
+        /var/home/bupd/dotfiles/.git /var/home/bupd/dotfiles/.git-crypt
+
 LABEL containers.bootc 1
 RUN bootc container lint
