@@ -176,7 +176,8 @@ RUN npm install -g --prefix /usr @openai/codex
 RUN --mount=type=tmpfs,dst=/tmp \
     LIMA_VERSION=$(curl -sfL https://api.github.com/repos/lima-vm/lima/releases/latest | jq -r .tag_name) && \
     curl -sfL -o /tmp/lima.tar.gz "https://github.com/lima-vm/lima/releases/download/${LIMA_VERSION}/lima-${LIMA_VERSION#v}-Linux-x86_64.tar.gz" && \
-    tar -xzf /tmp/lima.tar.gz -C /usr/
+    tar -xzf /tmp/lima.tar.gz --no-same-owner --no-overwrite-dir -C /usr/ && \
+    [ "$(stat -c %u:%g /usr /usr/bin | sort -u)" = 0:0 ]
 
 # Clone and stow dotfiles (they carry .gitconfig; do not create one here, stow aborts on it)
 # Pre-create agent config dirs as real dirs so stow merges into them (not dir-level symlinks)
