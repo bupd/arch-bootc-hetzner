@@ -161,7 +161,7 @@ sudo reboot
 
 After that, `sudo bootc upgrade` pulls from GHCR.
 
-The image now keeps the ESP in sync twice:
+With the composefs layout, bootc writes to the ESP itself. On hosts with the OSTree layout, the image keeps the ESP in sync twice:
 - on every successful boot (`bootc-sync-esp.service`) as a repair path
 - on shutdown after `ostree-finalize-staged.service` (`bootc-sync-esp-finalize.service`) so staged upgrades copy the correct loader state before the next boot
 
