@@ -61,6 +61,8 @@ echo ""
 echo "## Writing to $DISK"
 dd if=bootable.img of="$DISK" bs=4M status=progress
 sync
+blockdev --rereadpt "$DISK"
+udevadm settle
 
 # Find the root partition (largest Linux partition)
 echo ""
@@ -69,8 +71,12 @@ ROOT_PART=$(fdisk -l "$DISK" 2>/dev/null | grep "Linux root" | awk '{print $1}')
 PART_NUM=$(echo "$ROOT_PART" | grep -o '[0-9]*$')
 
 if [ -n "$PART_NUM" ]; then
-    parted "$DISK" ---pretend-input-tty resizepart "$PART_NUM" 100% <<< "Fix"
-    e2fsck -f "$ROOT_PART"
+    # sfdisk also moves the backup GPT to the end of the disk. parted asks questions
+    # here and fails without a terminal.
+    echo ", +" | sfdisk --no-reread --force -N "$PART_NUM" "$DISK"
+    partx -u "$DISK"
+    udevadm settle
+    e2fsck -fp "$ROOT_PART" || [ $? -eq 1 ]
     resize2fs "$ROOT_PART"
     echo "## Partition $ROOT_PART resized"
 else
