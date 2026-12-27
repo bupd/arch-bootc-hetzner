@@ -45,7 +45,7 @@ Fork this repo and edit the `Containerfile`:
 - Replace the SSH public key with yours
 - Change the username from `bupd` to yours
 - If you change the default username, update any matching paths/users in boot-time services such as `files/tmux-main.service`
-- Update the git config
+- The git config comes from the dotfiles; change it there
 - Add/remove packages as needed
 - Update or remove the dotfiles clone
 
@@ -215,7 +215,7 @@ bootc officially targets Fedora/CentOS. Arch support is community-maintained via
 ## Included Software
 
 ### Packages
-base-devel, bind, bind-tools, buildah, btop, chromium, crane, curl, fastfetch, fd, fzf, gcc, git, github-cli, gnupg, go, gopls, grub, helm, htop, iproute2, jq, k3s, k9s, kubectl, lazygit, less, lsof, lua, luarocks, make, man-db, mosh, neovim, net-tools, nodejs, npm, openssh, podman-compose, podman-docker, python, qemu-full, qemu-guest-agent, ripgrep, rsync, skopeo, stow, sudo, tailscale, tmux, traceroute, tree, ufw, unzip, vim, wget, yq, zsh
+base-devel, bat, bind, bind-tools, buildah, btop, chromium, crane, curl, fastfetch, fd, fzf, gcc, git, github-cli, gnupg, go, gopls, grub, helm, htop, iproute2, jq, k3s, k9s, kubectl, lazygit, less, lsof, lua, luarocks, make, man-db, mosh, neovim, net-tools, nodejs, npm, openssh, podman-compose, podman-docker, python, qemu-full, qemu-guest-agent, ripgrep, rsync, skopeo, stow, sudo, tailscale, tmux, traceroute, tree, ufw, unzip, vim, wget, yq, zsh
 
 ### Services (enabled)
 sshd, systemd-networkd, systemd-resolved, systemd-timesyncd, tailscaled, qemu-guest-agent, ufw, ensure-mosh-firewall, ensure-homebrew, tmux-main, k3s, bootc-sync-esp
