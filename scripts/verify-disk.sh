@@ -43,19 +43,20 @@ fi
 
 # Mount
 mount "$ROOT_PART" /mnt 2>/dev/null || true
-mount "$EFI_PART" /mnt/boot/efi 2>/dev/null || true
+if [ -d /mnt/composefs ]; then ESP="$(mktemp -d)"; else ESP=/mnt/boot/efi; fi
+mount "$EFI_PART" "$ESP" 2>/dev/null || true
 
 echo ""
 echo "## EFI Bootloader"
-check "BOOTX64.EFI exists" "$(ls /mnt/boot/efi/EFI/BOOT/BOOTX64.EFI 2>/dev/null)"
+check "BOOTX64.EFI exists" "$(ls "$ESP/EFI/BOOT/BOOTX64.EFI" 2>/dev/null)"
 
 echo ""
 echo "## Loader Config"
-check "loader.conf exists" "$(ls /mnt/boot/efi/loader/loader.conf 2>/dev/null)"
-ENTRY_FILES=(/mnt/boot/efi/loader/entries/*.conf)
+check "loader.conf exists" "$(ls "$ESP/loader/loader.conf" 2>/dev/null)"
+ENTRY_FILES=("$ESP"/loader/entries/*.conf)
 DEFAULT_ENTRY=""
-if [ -f /mnt/boot/efi/loader/loader.conf ]; then
-    DEFAULT_ENTRY=$(awk '/^default / {print $2; exit}' /mnt/boot/efi/loader/loader.conf)
+if [ -f "$ESP/loader/loader.conf" ]; then
+    DEFAULT_ENTRY=$(awk '/^default / {print $2; exit}' "$ESP/loader/loader.conf")
 fi
 
 if [ ${#ENTRY_FILES[@]} -gt 0 ]; then
@@ -65,10 +66,10 @@ else
     ERRORS=$((ERRORS + 1))
 fi
 
-if [ -n "$DEFAULT_ENTRY" ] && [ -f "/mnt/boot/efi/loader/entries/$DEFAULT_ENTRY" ]; then
+if [ -n "$DEFAULT_ENTRY" ] && [ -f "$ESP/loader/entries/$DEFAULT_ENTRY" ]; then
     echo ""
     echo "## Default Boot Entry"
-    cat "/mnt/boot/efi/loader/entries/$DEFAULT_ENTRY"
+    cat "$ESP/loader/entries/$DEFAULT_ENTRY"
 elif [ ${#ENTRY_FILES[@]} -gt 0 ]; then
     echo ""
     echo "## First Boot Entry"
@@ -77,22 +78,24 @@ fi
 
 echo ""
 echo "## Kernel and Initramfs on ESP"
-check "Kernel on ESP" "$(find /mnt/boot/efi -name 'vmlinuz-*' 2>/dev/null)"
-check "Initramfs on ESP" "$(find /mnt/boot/efi -name 'initramfs-*' 2>/dev/null)"
+check "Kernel on ESP" "$(find "$ESP" -name 'vmlinuz*' 2>/dev/null)"
+check "Initramfs on ESP" "$(find "$ESP" \( -name 'initramfs-*' -o -name initrd \) 2>/dev/null)"
 
 echo ""
 echo "## Root UUID"
 ROOT_UUID=$(blkid -s UUID -o value "$ROOT_PART")
 ENTRY_SOURCE=""
-if [ -n "$DEFAULT_ENTRY" ] && [ -f "/mnt/boot/efi/loader/entries/$DEFAULT_ENTRY" ]; then
-    ENTRY_SOURCE="/mnt/boot/efi/loader/entries/$DEFAULT_ENTRY"
+if [ -n "$DEFAULT_ENTRY" ] && [ -f "$ESP/loader/entries/$DEFAULT_ENTRY" ]; then
+    ENTRY_SOURCE="$ESP/loader/entries/$DEFAULT_ENTRY"
 elif [ ${#ENTRY_FILES[@]} -gt 0 ]; then
     ENTRY_SOURCE="${ENTRY_FILES[0]}"
 fi
 ENTRY_UUID=$(grep -oP 'UUID=\K[^ ]+' "$ENTRY_SOURCE" 2>/dev/null || true)
 echo "   Disk:  $ROOT_UUID"
 echo "   Entry: $ENTRY_UUID"
-if [ "$ROOT_UUID" = "$ENTRY_UUID" ]; then
+if [ -d /mnt/composefs ] && [ -z "$ENTRY_UUID" ]; then
+    echo "[OK]   no root= in entry: systemd-boot finds the root by partition type"
+elif [ "$ROOT_UUID" = "$ENTRY_UUID" ]; then
     echo "[OK]   UUIDs match"
 else
     echo "[FAIL] UUIDs do NOT match"
@@ -100,15 +103,23 @@ else
 fi
 
 echo ""
-echo "## Ostree Deployment"
-DEPLOY=$(find /mnt/ostree/deploy/default/deploy -maxdepth 1 -type d -name '*.0' -print -quit 2>/dev/null || true)
+echo "## Deployment"
+if [ -d /mnt/composefs ]; then
+    DIGEST=$(grep -oE 'composefs(\.digest)?=[^ ]+' "$ENTRY_SOURCE" | grep -oE '[0-9a-f]{128}' | head -1 || true)
+    check "composefs image for the entry's digest" "$(ls "/mnt/composefs/images/${DIGEST:-none}" 2>/dev/null)"
+    DEPLOY=$(ls -d "/mnt/state/deploy/${DIGEST:-none}" 2>/dev/null || true)
+    VAR=/mnt/state/os/default/var
+else
+    DEPLOY=$(find /mnt/ostree/deploy/default/deploy -maxdepth 1 -type d -name '*.0' -print -quit 2>/dev/null || true)
+    VAR="$DEPLOY/var"
+fi
 check "Deployment exists" "$DEPLOY"
 
 if [ -n "$DEPLOY" ]; then
     echo ""
     echo "## SSH Access"
     check "sshd enabled" "$(ls "$DEPLOY"/etc/systemd/system/multi-user.target.wants/sshd.service 2>/dev/null)"
-    check "authorized_keys exists" "$(ls "$DEPLOY"/var/home/*/.ssh/authorized_keys 2>/dev/null)"
+    check "authorized_keys exists" "$(ls "$VAR"/home/*/.ssh/authorized_keys 2>/dev/null)"
 
     echo ""
     echo "## Network"
@@ -120,7 +131,7 @@ echo "## Partition Size"
 df -h "$ROOT_PART" | tail -1
 
 # Cleanup
-umount /mnt/boot/efi 2>/dev/null || true
+umount "$ESP" 2>/dev/null || true
 umount /mnt 2>/dev/null || true
 
 echo ""

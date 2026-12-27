@@ -87,7 +87,20 @@ echo "## Fixing EFI bootloader"
 mount "$ROOT_PART" /mnt
 EFI_PART=$(fdisk -l "$DISK" 2>/dev/null | grep "EFI System" | awk '{print $1}')
 
-if [ -n "$EFI_PART" ]; then
+if [ -n "$EFI_PART" ] && [ -d /mnt/composefs ]; then
+    # composefs backend: bootc install already wrote systemd-boot, the loader
+    # entry, kernel and initrd to the ESP. There is no /ostree deployment and no
+    # /boot/efi on the root filesystem. Only check that it is there.
+    ESP="$(mktemp -d)"
+    mount -o ro "$EFI_PART" "$ESP"
+    if [ ! -s "$ESP/EFI/BOOT/BOOTX64.EFI" ]; then
+        echo "## ERROR: no EFI/BOOT/BOOTX64.EFI on the ESP. Do NOT reboot."
+        exit 1
+    fi
+    echo "## composefs layout: bootloader already on the ESP"
+    ls "$ESP/loader/entries/"
+    umount "$ESP"
+elif [ -n "$EFI_PART" ]; then
     mount "$EFI_PART" /mnt/boot/efi
     ESP=/mnt/boot/efi
 

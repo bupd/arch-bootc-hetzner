@@ -98,8 +98,8 @@ This script:
 - Pulls the compressed disk image via oras
 - Writes it to `/dev/sda` with dd
 - Resizes the root partition to fill the disk
-- Installs systemd-boot EFI binary (fixes a known bootc issue)
-- Copies kernel, initramfs, and loader config to the ESP
+- Checks that the ESP holds `EFI/BOOT/BOOTX64.EFI`, and stops if it does not. Do not reboot in that case
+- On an older image with the OSTree layout, copies systemd-boot, kernel, initramfs, and loader config to the ESP
 
 ### 5. Verify before rebooting
 
@@ -109,7 +109,7 @@ chmod +x verify-disk.sh
 ./verify-disk.sh
 ```
 
-Checks: EFI bootloader, loader config, kernel/initramfs, UUID match, SSH keys, networkd, partition size.
+Checks: EFI bootloader, loader config, kernel/initramfs, root UUID (if the boot entry names one), deployment, SSH keys, networkd, partition size.
 
 ### 6. Reboot into Arch
 
@@ -169,11 +169,11 @@ The previous image remains as a rollback entry in systemd-boot.
 
 ## Known Issues
 
-### EFI bootloader not installed by bootc
+### EFI bootloader on older images
 
-`bootc install to-disk --bootloader systemd` places the systemd-boot binary and loader config on the root partition, but UEFI firmware looks for them on the EFI System Partition (ESP). The `flash-disk.sh` script handles this automatically by copying `BOOTX64.EFI`, loader entries, kernel, and initramfs to the ESP.
+`generate-disk.sh` uses the composefs backend. With it, bootc writes systemd-boot, the loader entry, kernel, and initramfs to the EFI System Partition (ESP) itself.
 
-See: [bootc-dev/bootc#865](https://github.com/bootc-dev/bootc/issues/865)
+Images with the older OSTree layout have these files on the root partition, where UEFI firmware does not look. `flash-disk.sh` still copies them to the ESP for such images. See [bootc-dev/bootc#865](https://github.com/bootc-dev/bootc/issues/865).
 
 ### Why upgrades could previously fail to boot
 
