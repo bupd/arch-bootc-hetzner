@@ -115,3 +115,23 @@ registry_auth() {
             ;;
     esac
 }
+
+# IMAGE_TAG (default latest). latest also gets a dated tag to roll back to.
+image_tags() {
+    local tag="${IMAGE_TAG:-latest}"
+
+    echo "$tag"
+    if [ "$tag" = "latest" ]; then
+        echo "${IMAGE_DATE_TAG:-$(date -u +%Y%m%d)}"
+    fi
+}
+
+retry() {
+    local attempt
+
+    for attempt in 1 2 3; do
+        "$@" && return 0
+        [ "$attempt" -eq 3 ] || { echo "## Attempt $attempt failed, trying again"; sleep $((attempt * 15)); }
+    done
+    return 1
+}

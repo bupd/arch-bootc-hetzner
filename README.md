@@ -65,7 +65,9 @@ This takes 20-40 minutes (compiles bootc from source with Rust).
 
 GHCR packages are created on first push to `ghcr.io/<owner>/<image>`. For local pushes, use a GitHub token with `write:packages`; for private pulls, it also needs `read:packages`.
 
-GitHub Actions publishes to `ghcr.io/${{ github.repository_owner }}/bootc` using the built-in `GITHUB_TOKEN`.
+GitHub Actions publishes to `ghcr.io/${{ github.repository_owner }}/bootc` using the built-in `GITHUB_TOKEN`. It runs when a merge to main changes the image, or by hand with a tag of your choice. `latest` is always pushed together with a dated tag such as `20261227`. A second build on the same day replaces that day's tag.
+
+Before anything is pushed, `check-image.sh` stops the build if root is not locked, if it finds credential files or private keys outside `/usr`, or if `bootc container lint` fails.
 
 ### 3. Generate bootable disk image
 
@@ -77,7 +79,7 @@ GitHub Actions publishes to `ghcr.io/${{ github.repository_owner }}/bootc` using
 ./scripts/generate-disk.sh ghcr.io/bupd/bootc your-github-username your-ghcr-token
 ```
 
-The first `BOOTC_IMAGE_REFS` entry is used as the source image. The compressed disk image (~1.7 GiB) gets pushed as `<image-ref>:disk-latest` for each configured registry.
+The first `BOOTC_IMAGE_REFS` entry is used as the source image. The compressed disk image (~1.7 GiB) gets pushed as `<image-ref>:disk-latest` and `<image-ref>:disk-<YYYYMMDD>` for each configured registry, after `check-disk.sh` has found the bootloader, kernel, and initrd on the ESP. This needs `mtools`. To flash an older build, set `DISK_TAG=disk-<YYYYMMDD>` for `flash-disk.sh`.
 
 ### 4. Flash to Hetzner server
 
@@ -149,7 +151,7 @@ sudo bootc upgrade
 sudo reboot
 ```
 
-If a running host still tracks an old registry, switch the tracked image source once:
+A host follows `ghcr.io/bupd/bootc:latest`. If a running host still tracks another source, for example a local build, switch it once:
 
 ```sh
 # Use a GitHub token with read:packages if the GHCR package is private.
@@ -166,6 +168,13 @@ With the composefs layout, bootc writes to the ESP itself. On hosts with the OST
 - on shutdown after `ostree-finalize-staged.service` (`bootc-sync-esp-finalize.service`) so staged upgrades copy the correct loader state before the next boot
 
 The previous image remains as a rollback entry in systemd-boot.
+
+If a build is bad, go back to a dated one, and return to `latest` once it is fixed:
+
+```sh
+sudo bootc switch ghcr.io/bupd/bootc:<YYYYMMDD>
+sudo reboot
+```
 
 ## Known Issues
 

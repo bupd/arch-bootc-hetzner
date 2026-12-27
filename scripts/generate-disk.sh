@@ -10,6 +10,9 @@ set -euo pipefail
 # Example:
 #   ./scripts/generate-disk.sh
 #   ./scripts/generate-disk.sh ghcr.io/bupd/bootc your-github-username your-ghcr-token
+#
+# IMAGE_TAG picks the source image, default latest. The disk is pushed as disk-<tag>,
+# and for latest also with a dated tag (disk-YYYYMMDD).
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
@@ -54,6 +57,8 @@ OUTPUT_DIR="$REPO_DIR"
 IMG="$OUTPUT_DIR/bootable.img"
 DISK_SIZE="${BOOTC_DISK_SIZE:-20G}"
 SOURCE_IMAGE_REF="${BOOTC_SOURCE_IMAGE_REF:-${IMAGE_REFS[0]}}"
+mapfile -t TAGS < <(image_tags)
+DISK_TAGS="$(IFS=,; echo "${TAGS[*]/#/disk-}")"
 PUSH_IMAGE_REFS=()
 
 for image_ref in "${IMAGE_REFS[@]}"; do
@@ -67,6 +72,13 @@ if [ "${#PUSH_IMAGE_REFS[@]}" -gt 0 ] && [ "${#PUSH_IMAGE_REFS[@]}" -ne "${#IMAG
         registry_auth check "$image_ref" "$ARG_USERNAME" "$ARG_PASSWORD"
     done
 fi
+
+for tool in sfdisk jq mtype; do
+    if ! command -v "$tool" &> /dev/null; then
+        echo "ERROR: $tool not found (packages: util-linux/fdisk, jq, mtools)"
+        exit 1
+    fi
+done
 
 sudo -v
 
@@ -87,7 +99,7 @@ sudo podman run \
     -v /etc/containers:/etc/containers \
     -v /dev:/dev \
     -v "$OUTPUT_DIR:/data" \
-    "$SOURCE_IMAGE_REF:latest" \
+    "$SOURCE_IMAGE_REF:${TAGS[0]}" \
     bootc install to-disk \
     --composefs-backend \
     --via-loopback /data/bootable.img \
@@ -98,6 +110,9 @@ sudo podman run \
 echo ""
 echo "## Disk image created: $IMG"
 ls -lh "$IMG"
+
+echo ""
+"${SCRIPT_DIR}/check-disk.sh" "$IMG"
 
 # Push to registries with oras if credentials provided
 if [ "${#PUSH_IMAGE_REFS[@]}" -gt 0 ]; then
@@ -119,9 +134,9 @@ if [ "${#PUSH_IMAGE_REFS[@]}" -gt 0 ]; then
 
     for image_ref in "${PUSH_IMAGE_REFS[@]}"; do
         echo ""
-        echo "## Pushing disk image to ${image_ref}:disk-latest"
+        echo "## Pushing disk image to ${image_ref}:${DISK_TAGS}"
         registry_auth oras-login "$image_ref" "$ARG_USERNAME" "$ARG_PASSWORD"
-        (cd "$OUTPUT_DIR" && oras push "${image_ref}:disk-latest" "$(basename "$IMG").zst:application/octet-stream")
+        (cd "$OUTPUT_DIR" && retry oras push "${image_ref}:${DISK_TAGS}" "$(basename "$IMG").zst:application/octet-stream")
     done
 
     echo ""
@@ -130,7 +145,7 @@ if [ "${#PUSH_IMAGE_REFS[@]}" -gt 0 ]; then
 
     echo "## Done. Disk image pushed to:"
     for image_ref in "${PUSH_IMAGE_REFS[@]}"; do
-        echo "##   ${image_ref}:disk-latest"
+        echo "##   ${image_ref}:${DISK_TAGS}"
     done
 else
     echo ""
