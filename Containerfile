@@ -5,6 +5,7 @@ FROM ${BASE_IMAGE}
 RUN --mount=type=tmpfs,dst=/tmp --mount=type=cache,dst=/usr/lib/sysimage/cache/pacman \
     pacman -Syu --noconfirm \
     base-devel \
+    bat \
     bind \
     bind-tools \
     buildah \
@@ -175,12 +176,7 @@ RUN --mount=type=tmpfs,dst=/tmp \
     curl -sfL -o /tmp/lima.tar.gz "https://github.com/lima-vm/lima/releases/download/${LIMA_VERSION}/lima-${LIMA_VERSION#v}-Linux-x86_64.tar.gz" && \
     tar -xzf /tmp/lima.tar.gz -C /usr/
 
-# Git config
-RUN printf '[user]\n\tname = bupd\n\temail = bupdprasanth@gmail.com\n\tsigningkey = EFD822952819E418\n[core]\n\teditor = nvim\n[pull]\n\trebase = true\n[merge]\n\ttool = nvimdiff\n[diff]\n\ttool = nvimdiff\n\tcolorMoved = default\n[rerere]\n\tenabled = true\n\tautoUpdate = true\n[commit]\n\tgpgsign = true\n[tag]\n\tgpgsign = true\n[gpg]\n\tprogram = gpg\n' \
-    > /var/home/bupd/.gitconfig && \
-    chown bupd:bupd /var/home/bupd/.gitconfig
-
-# Clone and stow dotfiles
+# Clone and stow dotfiles (they carry .gitconfig; do not create one here, stow aborts on it)
 # Pre-create agent config dirs as real dirs so stow merges into them (not dir-level symlinks)
 RUN mkdir -p /var/home/bupd/.claude/skills /var/home/bupd/.codex/skills && \
     git clone https://github.com/bupd/dotfiles.git /var/home/bupd/dotfiles && \
